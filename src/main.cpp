@@ -162,8 +162,18 @@ class $modify(IAEditorUI, EditorUI) {
 
     void colocar(Gerador const& g) {
         if (g.total == 0) return;
-        m_editorLayer->createObjectsFromString(g.out, false, false);
+        m_editorLayer->createObjectsFromString(g.out, false, true);
         Notification::create(fmt::format("{} objetos criados", g.total), NotificationIcon::Success)->show();
+    }
+
+    // grava as cores direto no level, assim aparecem ja no editor
+    void definirCor(int canal, int const (&rgb)[3]) {
+        auto acao = m_editorLayer->m_effectManager->getColorAction(canal);
+        if (!acao) return;
+        ccColor3B cor = ccc3(rgb[0], rgb[1], rgb[2]);
+        acao->m_color = cor;
+        acao->m_fromColor = cor;
+        acao->m_toColor = cor;
     }
 
     // constroi depois do ultimo objeto do level
@@ -185,8 +195,12 @@ class $modify(IAEditorUI, EditorUI) {
             auto p = obj->getPosition();
             minX = std::min(minX, p.x);
             maxX = std::max(maxX, p.x);
-            if (obj->m_objectID == 1 && blocos.size() < 2500) blocos.push_back({ p.x, p.y - 90.f });
+            if (obj->m_objectID == 1 && blocos.size() < 1500) blocos.push_back({ p.x, p.y - 90.f });
         }
+        int base = Gerador::canalBase(tema);
+        for (int i = 0; i < 4; i++) this->definirCor(base + i, Gerador::PALETA[tema][i]);
+        this->definirCor(1000, Gerador::PALETA[tema][4]);
+        this->definirCor(1001, Gerador::PALETA[tema][5]);
         Gerador g;
         g.decorar(tema, blocos, minX, std::min(maxX, minX + 60000.f));
         this->colocar(g);

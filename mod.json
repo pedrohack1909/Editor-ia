@@ -3,7 +3,7 @@
     "gd": { "win": "2.2081", "android": "2.2081", "mac": "2.2081", "ios": "2.2081" },
     "id": "dev.editor-ia",
     "name": "Editor IA",
-    "version": "v0.3.0",
+    "version": "v0.4.0",
     "developer": "Dev",
     "description": "Ajudante de IA para construir e decorar no editor.",
     "settings": {
