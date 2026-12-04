@@ -80,7 +80,7 @@ class $modify(IAEditorUI, EditorUI) {
 
     void onIA(CCObject*) {
         if (m_fields->ocupado) return aviso("Aguarde a resposta anterior.");
-        if (Mod::get()->getSettingValue<std::string>("api-key").empty())
+        if (Mod::get()->getSettingValue<std::string>("gemini-key").empty())
             return aviso("Coloque a chave da API nas configuracoes do mod.");
         Ref<EditorUI> self = this;
         PedidoPopup::create([self](std::string texto) {
@@ -116,42 +116,47 @@ class $modify(IAEditorUI, EditorUI) {
             "Area: x de {:.0f} a {:.0f}, y de {:.0f} a {:.0f}. Pedido: {}",
             minX, maxX, minY, maxY, texto);
 
-        auto mensagem = matjson::makeObject({ { "role", "user" }, { "content", usuario } });
-        auto mensagens = matjson::Value::array();
-        mensagens.push(mensagem);
+        auto textoSistema = matjson::makeObject({ { "text", sistema } });
+        auto partesSistema = matjson::Value::array();
+        partesSistema.push(textoSistema);
+        auto textoUsuario = matjson::makeObject({ { "text", usuario } });
+        auto partesUsuario = matjson::Value::array();
+        partesUsuario.push(textoUsuario);
+        auto conteudos = matjson::Value::array();
+        conteudos.push(matjson::makeObject({ { "role", "user" }, { "parts", partesUsuario } }));
         auto corpo = matjson::makeObject({
-            { "model", Mod::get()->getSettingValue<std::string>("model") },
-            { "max_tokens", 16000 },
-            { "system", sistema },
-            { "messages", mensagens }
+            { "systemInstruction", matjson::makeObject({ { "parts", partesSistema } }) },
+            { "contents", conteudos },
+            { "generationConfig", matjson::makeObject({ { "responseMimeType", "application/json" } }) }
         });
 
         auto req = web::WebRequest();
-        req.header("x-api-key", Mod::get()->getSettingValue<std::string>("api-key"));
-        req.header("anthropic-version", "2023-06-01");
+        req.header("x-goog-api-key", Mod::get()->getSettingValue<std::string>("gemini-key"));
         req.header("content-type", "application/json");
         req.bodyJSON(corpo);
+        auto url = fmt::format(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            Mod::get()->getSettingValue<std::string>("gemini-model"));
 
         m_fields->ocupado = true;
         Notification::create("IA pensando...", NotificationIcon::Loading, 2.f)->show();
         m_fields->pedido.spawn(
-            req.post("https://api.anthropic.com/v1/messages"),
+            req.post(url),
             [this](web::WebResponse res) { this->receber(std::move(res)); });
     }
 
     void receber(web::WebResponse res) {
         m_fields->ocupado = false;
         if (!res.ok())
-            return aviso(fmt::format("A API devolveu erro {}. Confira chave, creditos e modelo.", res.code()));
+            return aviso(fmt::format("A API devolveu erro {}. Confira chave, limite gratis e modelo.", res.code()));
 
         auto json = res.json();
         if (!json) return aviso("Resposta invalida.");
         auto data = json.unwrap();
 
         std::string texto;
-        for (auto const& parte : data["content"]) {
-            if (parte["type"].asString().unwrapOr("") == "text")
-                texto += parte["text"].asString().unwrapOr("");
+        for (auto const& parte : data["candidates"][0]["content"]["parts"]) {
+            texto += parte["text"].asString().unwrapOr("");
         }
         auto ini = texto.find('[');
         auto fim = texto.rfind(']');
