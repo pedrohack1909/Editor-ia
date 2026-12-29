@@ -5,6 +5,7 @@
 #include <Geode/utils/async.hpp>
 #include <functional>
 #include "gerador.hpp"
+#include "chat.hpp"
 
 using namespace geode::prelude;
 
@@ -53,49 +54,6 @@ public:
     }
 };
 
-class PedidoPopup : public Popup {
-protected:
-    TextInput* m_input = nullptr;
-    std::function<void(std::string)> m_enviar;
-
-    bool init(std::function<void(std::string)> enviar) {
-        if (!Popup::init(360.f, 160.f)) return false;
-        m_enviar = std::move(enviar);
-        this->setTitle("O que a IA deve fazer?");
-        auto size = m_mainLayer->getContentSize();
-        m_input = TextInput::create(320.f, "ex: wave dificil com tema hell");
-        m_input->setCommonFilter(CommonFilter::Any);
-        m_input->setMaxCharCount(200);
-        m_input->setPosition({ size.width / 2, 90.f });
-        m_mainLayer->addChild(m_input);
-        auto menu = CCMenu::create();
-        menu->addChild(CCMenuItemSpriteExtra::create(
-            ButtonSprite::create("Enviar"), this, menu_selector(PedidoPopup::onEnviar)));
-        menu->setPosition({ size.width / 2, 35.f });
-        m_mainLayer->addChild(menu);
-        return true;
-    }
-
-    void onEnviar(CCObject*) {
-        std::string texto = m_input->getString();
-        if (texto.empty()) return;
-        auto enviar = m_enviar;
-        this->onClose(nullptr);
-        enviar(texto);
-    }
-
-public:
-    static PedidoPopup* create(std::function<void(std::string)> enviar) {
-        auto popup = new PedidoPopup;
-        if (popup->init(std::move(enviar))) {
-            popup->autorelease();
-            return popup;
-        }
-        delete popup;
-        return nullptr;
-    }
-};
-
 class $modify(IAEditorUI, EditorUI) {
     struct Fields {
         async::TaskHolder<web::WebResponse> pedido;
@@ -116,39 +74,18 @@ class $modify(IAEditorUI, EditorUI) {
 
     void onIA(CCObject*) {
         Ref<EditorUI> self = this;
-        EscolhaPopup::create("Editor IA", { "Auto Build", "Auto Deco", "Pedir a IA" }, [self](int i) {
-            auto ui = static_cast<IAEditorUI*>(self.data());
-            if (i == 0) ui->menuBuild();
-            else if (i == 1) ui->menuDeco();
-            else ui->menuPedido();
-        })->show();
-    }
-
-    void menuBuild() {
-        Ref<EditorUI> self = this;
-        EscolhaPopup::create("Auto Build",
-            { "Cube", "Ship", "Wave", "Ball", "Spider", "UFO", "Robot", "Completo" },
-            [self](int modo) {
-                EscolhaPopup::create("Dificuldade", { "Facil", "Medio", "Dificil" }, [self, modo](int dif) {
-                    static_cast<IAEditorUI*>(self.data())->construir(modo, dif);
-                })->show();
-            })->show();
+        ChatPopup::create(
+            [self](Pedido p, std::string texto) {
+                static_cast<IAEditorUI*>(self.data())->atender(p, texto);
+            },
+            [self]() { static_cast<IAEditorUI*>(self.data())->menuDeco(); }
+        )->show();
     }
 
     void menuDeco() {
         Ref<EditorUI> self = this;
         EscolhaPopup::create("Auto Deco", { "Hell", "Dark", "Neon", "Gelo", "Tech" }, [self](int tema) {
             static_cast<IAEditorUI*>(self.data())->decorar(tema);
-        })->show();
-    }
-
-    void menuPedido() {
-        if (m_fields->ocupado) return aviso("Aguarde a resposta anterior.");
-        if (Mod::get()->getSettingValue<std::string>("gemini-key").empty())
-            return aviso("Coloque a chave do Gemini nas configuracoes do mod.");
-        Ref<EditorUI> self = this;
-        PedidoPopup::create([self](std::string texto) {
-            static_cast<IAEditorUI*>(self.data())->enviar(texto);
         })->show();
     }
 
@@ -203,6 +140,20 @@ class $modify(IAEditorUI, EditorUI) {
         this->definirCor(1001, Gerador::PALETA[tema][5]);
         Gerador g;
         g.decorar(tema, blocos, minX, std::min(maxX, minX + 60000.f));
+        this->colocar(g);
+    }
+
+    // com chave do Gemini, frases sem modo/duracao vao para a IA; o resto e gerado aqui
+    void atender(Pedido const& p, std::string const& texto) {
+        bool temChave = !Mod::get()->getSettingValue<std::string>("gemini-key").empty();
+        if (temChave && p.modos.empty() && p.segundos < 0) {
+            if (m_fields->ocupado) return aviso("Aguarde a resposta anterior.");
+            static char const* nomes[] = { "facil", "facil", "medio", "medio", "dificil", "dificil" };
+            return this->enviar(texto + " (dificuldade " + nomes[p.dificuldade] + ")");
+        }
+        Gerador g;
+        g.x = std::max(300.f, std::floor(this->fimDoLevel() / 30.f) * 30.f + 315.f);
+        g.layout(p.modos, p.dificuldade / 2, p.segundos < 0 ? 30 : p.segundos);
         this->colocar(g);
     }
 

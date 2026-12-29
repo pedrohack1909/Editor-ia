@@ -1,3 +1,5 @@
 # Editor IA
-Botao **IA** no editor: Auto Build, Auto Deco (Hell, Dark, Neon, Gelo, Tech) e pedidos em texto.
-Precisa de uma chave da API do Gemini (18 anos ou mais; plano gratis com limite). Salve uma copia do level antes de usar.
+
+Botao **IA** no editor: abre um chat que cria o layout (ex.: "wave e ship 30s", "demon 1 min") e decora (botao Deco).
+
+Os layouts sao gerados no proprio mod. Uma chave do Gemini e opcional, para pedidos livres. Teste o layout antes de publicar e salve uma copia do level antes de usar.

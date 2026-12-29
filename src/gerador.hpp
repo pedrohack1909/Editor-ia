@@ -245,6 +245,14 @@ struct Gerador {
         }
     }
 
+    // repete os modos pedidos ate chegar perto da duracao (a ultima secao termina inteira)
+    void layout(std::vector<int> modos, int dif, int segundos) {
+        if (modos.empty()) modos = { 0, 1, 3, 2, 5, 4, 6 };
+        float porSegundo = dif == 0 ? 311.f : (dif == 1 ? 387.f : 468.f);
+        float fim = x + segundos * porSegundo;
+        for (size_t i = 0; x < fim; i++) construir(modos[i % modos.size()], dif);
+    }
+
     // ---------- decoracao ----------
     // z: -3 fundo, 5 na frente do bloco
     void forma(float px, float py, int canal, float w, float h, int z = -3, int rot = 0, int ordem = 0) {
